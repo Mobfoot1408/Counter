@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tally">
+<title>Tally</title>
+<style>
+:root{--bg:#f7f4ec;--card:#fff;--ink:#222;--line:#ddd6c6}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--card:#232323;--ink:#eee;--line:#3a3a3a}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px -apple-system,system-ui,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px 32px}
+h1{margin:0 0 12px}
+button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;touch-action:manipulation}
+form{display:flex;gap:8px}input[type=text]{flex:1;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px}
+.top{display:flex;justify-content:space-between;gap:10px;overflow-wrap:anywhere}
+.n{font-size:32px;font-weight:700}
+.gates{display:flex;flex-wrap:wrap;gap:6px 10px;min-height:40px;margin:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}.plus{flex:1;font-size:24px;font-weight:700}
+small{opacity:.7}
+footer{margin-top:24px;display:flex;gap:8px;flex-wrap:wrap}
+</style></head><body>
+<h1>Tally</h1>
+<form id="add"><input type="text" id="name" placeholder="What are you counting?" maxlength="60"><button>Add</button></form>
+<main id="list"></main>
+<footer><button id="exp">Back up</button><button id="imp">Restore</button><input type="file" id="file" accept=".json,application/json" hidden></footer>
+<script>
+const KEY='tally-v1';
+let data=[];
+try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){alert('Could not save. Back up now.')}}
+function gates(n){
+  let s='';const full=Math.floor(n/5),rest=n%5;
+  for(let g=0;g<full+(rest?1:0);g++){
+    const k=g<full?5:rest;let l='';
+    for(let i=0;i<Math.min(k,4);i++)l+=`<line x1="${6+i*8}" y1="4" x2="${6+i*8}" y2="36"/>`;
+    if(k===5)l+='<line x1="1" y1="30" x2="35" y2="10"/>';
+    s+=`<svg width="36" height="40" stroke="currentColor" stroke-width="3" stroke-linecap="round">${l}</svg>`;
+  }
+  return s;
+}
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function render(){
+  const list=document.getElementById('list');list.textContent='';
+  const today=new Date().toDateString();
+  data.forEach((c,i)=>{
+    const card=el('section',null,'card'),top=el('div',null,'top');
+    top.append(el('strong',c.name),el('span',c.taps.length,'n'));
+    const g=el('div',null,'gates');g.innerHTML=gates(c.taps.length);
+    const row=el('div',null,'row');
+    const btn=(t,f,cls)=>{const b=el('button',t,cls);b.onclick=f;row.append(b)};
+    btn('+1',()=>{c.taps.push(Date.now());save();render()},'plus');
+    btn('Undo',()=>{c.taps.pop();save();render()});
+    btn('Rename',()=>{const n=(prompt('New name',c.name)||'').trim();if(n){c.name=n;save();render()}});
+    btn('Delete',()=>{if(confirm('Delete "'+c.name+'" and its history?')){data.splice(i,1);save();render()}});
+    const t=c.taps.filter(x=>new Date(x).toDateString()===today).length;
+    card.append(top,g,row,el('small','Today: '+t));
+    list.append(card);
+  });
+}
+document.getElementById('add').onsubmit=e=>{
+  e.preventDefault();const f=document.getElementById('name'),n=f.value.trim();
+  if(n){data.push({name:n,taps:[]});f.value='';save();render()}
+};
+document.getElementById('exp').onclick=async()=>{
+  const file=new File([JSON.stringify(data)],'tally-backup.json',{type:'application/json'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]})}catch(e){}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();
+};
+const fi=document.getElementById('file');
+document.getElementById('imp').onclick=()=>fi.click();
+fi.onchange=async()=>{
+  try{
+    const d=JSON.parse(await fi.files[0].text());
+    if(!Array.isArray(d)||!d.every(c=>typeof c.name==='string'&&Array.isArray(c.taps)))throw 0;
+    if(confirm('Replace current counts with this backup?')){data=d;save();render()}
+  }catch(e){alert('That is not a Tally backup.')}
+  fi.value='';
+};
+document.addEventListener('visibilitychange',render);
+render();
+</script></body></html>
